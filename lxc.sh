@@ -257,11 +257,12 @@ function install_requirement(){
     fi
 }
 
-# replace_os needs a shell inside the new rootfs; make sure one usable exists
+# replace_os needs a shell inside the new rootfs; make sure one usable exists.
+# curl is installed in the same step so the finished system has it ready to use.
 function chroot_run(){
-    if [ ! -x /x/bin/bash ] ; then
+    if [ ! -x /x/bin/bash ] || [ ! -x /x/usr/bin/curl ] ; then
         if [ -x /x/sbin/apk ] ; then
-            chroot "/x/" sh -c "apk add bash" || true
+            chroot "/x/" sh -c "apk add bash curl" || true
         fi
     fi
     if [ -x /x/bin/bash ] ; then
@@ -288,7 +289,8 @@ function post_install(){
     # anything else before the old system was replaced.
     # A minirootfs ships no init system, so alpine-base (openrc plus the
     # busybox-*-openrc init scripts) is required before any rc-update call.
-    install openssh bash alpine-base ifupdown-ng
+    # curl is installed here as well, so the new system can use it right away.
+    install openssh bash curl alpine-base ifupdown-ng
     rc-update add sshd default
     rc-update add mdev sysinit
     rc-update add devfs sysinit
@@ -298,6 +300,16 @@ function post_install(){
     if [ -f /etc/ssh/sshd_config ] ; then
         echo PermitRootLogin yes >> /etc/ssh/sshd_config
     fi
+
+    # make sure bash and curl really landed in the new system
+    for c in bash curl ; do
+        if command -v "$c" > /dev/null 2>&1 ; then
+            echo -e "\e[1;32m已就绪: ${c} -> $(command -v "$c")\e[m"
+        else
+            echo -e "\e[1;31m警告: 新系统中未找到 ${c}，请手动执行 apk add ${c}\e[m"
+        fi
+    done
+
     rm -rf /x
     sync
     confirm "现在重启?" yes && reboot -f
